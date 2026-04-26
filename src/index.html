@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Investment Backtest</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #000;
+  color: #fff;
+  font-family: 'Courier New', monospace;
+  width: 390px;
+  min-height: 844px;
+  margin: 0 auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+/* ── HEADER ── */
+#header {
+  padding: 8px 14px 5px;
+  border-bottom: 1px solid #0f3f5a;
+  background: linear-gradient(180deg, #001a2e 0%, #000 100%);
+}
+#header .subtitle {
+  font-size: 9px;
+  color: #ff6600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 1px;
+}
+#header h1 {
+  font-size: 15px;
+  font-weight: 900;
+  color: #00d4ff;
+  filter: drop-shadow(0 0 8px #00d4ff);
+  line-height: 1.1;
+}
+#header .period {
+  font-size: 9px;
+  color: #888;
+  margin-top: 1px;
+}
+
+/* ── HUD BAR ── */
+#hud {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: #0a0a0a;
+  border-bottom: 1px solid #0f3f5a;
+}
+.hud-item { background: #050d14; padding: 5px 10px; }
+.hud-label { font-size: 8px; color: #556677; letter-spacing: 1.5px; text-transform: uppercase; }
+.hud-value { font-size: 15px; font-weight: 900; margin-top: 1px; transition: color 0.3s; }
+.hud-value.ai-color   { color: #00d4ff; filter: drop-shadow(0 0 4px #00d4ff); }
+.hud-value.cash-color { color: #ff00ff; filter: drop-shadow(0 0 4px #ff00ff); }
+.hud-value.diff-color { color: #00ff88; filter: drop-shadow(0 0 4px #00ff88); }
+
+/* ── JUDGMENT BANNER ── */
+#judgment-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: #000;
+  border-bottom: 1px solid #0f3f5a;
+}
+#judgment-badge {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 2px 10px;
+  border-radius: 4px;
+  letter-spacing: 2px;
+  transition: all 0.3s;
+  white-space: nowrap;
+}
+.badge-BUY  { background:#003300; color:#00ff88; border:1px solid #00ff88; filter:drop-shadow(0 0 6px #00ff88); }
+.badge-SELL { background:#330000; color:#ff4444; border:1px solid #ff4444; filter:drop-shadow(0 0 6px #ff4444); }
+.badge-HOLD { background:#1a1a00; color:#ffcc00; border:1px solid #ffcc00; }
+.badge-CASH { background:#1a001a; color:#ff00ff; border:1px solid #ff00ff; filter:drop-shadow(0 0 6px #ff00ff); }
+#judgment-reason { font-size: 10px; color: #888; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#current-date { font-size: 13px; color: #00d4ff; font-weight: 700; white-space: nowrap; }
+
+/* ── CHART WRAPPER ── */
+#chart-wrapper {
+  position: relative;
+  cursor: pointer;
+}
+#chart { width: 100%; height: 530px; display: block; }
+
+/* tap hint */
+#tap-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #334455;
+  letter-spacing: 2px;
+  pointer-events: none;
+  transition: opacity 0.5s;
+  white-space: nowrap;
+}
+#tap-hint.hidden { opacity: 0; }
+
+/* ── CAPTION (outside chart, fixed height) ── */
+@keyframes captionSlideUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes cursorBlink {
+  0%,100% { opacity: 1; } 50% { opacity: 0; }
+}
+
+#caption {
+  height: 56px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: #000;
+  border-top: 1px solid #0a1a2a;
+}
+#caption.show {
+  opacity: 1;
+  animation: captionSlideUp 0.3s ease;
+}
+
+.caption-inner {
+  background: rgba(0, 4, 12, 0.95);
+  border-left: 3px solid #00d4ff;
+  padding: 6px 10px 6px 12px;
+  border-radius: 0 5px 5px 0;
+  box-shadow: 0 0 16px rgba(0,212,255,0.15);
+  width: 100%;
+}
+.caption-event {
+  font-size: 13px;
+  font-weight: 900;
+  color: #00d4ff;
+  filter: drop-shadow(0 0 4px #00d4ff);
+  margin-bottom: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.caption-event::after {
+  content: '▌';
+  font-size: 11px;
+  animation: cursorBlink 0.7s step-end infinite;
+  color: inherit;
+  opacity: 0.8;
+}
+.caption-desc {
+  font-size: 14px;
+  color: #9ab;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── RESULT OVERLAY ── */
+#result-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.84);
+  backdrop-filter: blur(2px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 24px;
+  animation: fadeIn 0.4s ease;
+  z-index: 10;
+}
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+#result-overlay.visible { display: flex; }
+
+#result-title { font-size: 11px; color: #556677; letter-spacing: 3px; text-transform: uppercase; }
+.result-row { display:flex; justify-content:space-between; align-items:center; width:100%; padding:7px 0; border-bottom:1px solid #0a1a2a; }
+.result-label { font-size: 12px; color: #667; }
+.result-ai    { font-size: 18px; font-weight: 900; color: #00d4ff; filter: drop-shadow(0 0 4px #00d4ff); }
+.result-index { font-size: 18px; font-weight: 900; color: #ff8800; }
+#winner-tag { width:100%; text-align:center; margin-top:6px; font-size:24px; font-weight:900; letter-spacing:3px; padding:10px; border-radius:6px; }
+
+/* tap to replay hint inside result */
+#replay-hint { font-size: 10px; color: #334455; letter-spacing: 2px; text-align: center; }
+
+/* ── PROGRESS ── */
+#progress-bar-container { padding: 4px 14px; background: #000; }
+#progress-bar-bg { height: 3px; background: #111; border-radius: 2px; }
+#progress-bar-fill {
+  height: 3px;
+  background: linear-gradient(90deg, #00d4ff, #ff00ff);
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.1s linear;
+  filter: drop-shadow(0 0 4px #00d4ff);
+}
+
+/* ── TRADE LOG (compact 3 lines) ── */
+#trade-log { padding: 4px 14px 3px; border-top: 1px solid #0f1f2f; }
+#trade-log-title { font-size: 8px; color: #2a3a4a; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 3px; }
+#trade-entries { display: flex; flex-direction: column; gap: 2px; }
+.trade-entry { display:flex; align-items:center; gap:6px; font-size:10px; opacity:0; transition:opacity 0.3s; }
+.trade-entry.visible { opacity:1; }
+.trade-date  { color:#445566; min-width:52px; }
+.trade-badge { font-weight:900; font-size:9px; padding:1px 5px; border-radius:3px; }
+.trade-badge.BUY  { background:#003300; color:#00ff88; }
+.trade-badge.SELL { background:#330000; color:#ff4444; }
+.trade-badge.CASH { background:#1a001a; color:#ff00ff; }
+.trade-reason { color:#556677; font-size:9px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ── DISCLAIMER ── */
+#disclaimer { padding: 4px 14px 10px; font-size: 8px; color: #222f3a; line-height: 1.4; }
+
+/* ── FLASH ── */
+#flash { position:fixed; inset:0; pointer-events:none; opacity:0; z-index:100; transition:opacity 0.2s; }
+</style>
+</head>
+<body>
+
+<div id="flash"></div>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="subtitle">AI Backtest Simulation</div>
+  <h1>100万円を25年AIに運用させたら？</h1>
+  <div class="period">2000年1月〜2024年12月 | 日経平均 | タップで再生/停止</div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-item">
+    <div class="hud-label">AI 資産</div>
+    <div class="hud-value ai-color" id="hud-ai">¥1,000,000</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">INDEX 資産</div>
+    <div class="hud-value" style="color:#ff8800;" id="hud-index">¥1,000,000</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">CASH RATIO</div>
+    <div class="hud-value cash-color" id="hud-cash">100%</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">AI vs INDEX</div>
+    <div class="hud-value diff-color" id="hud-diff">±0</div>
+  </div>
+</div>
+
+<!-- JUDGMENT -->
+<div id="judgment-banner">
+  <div id="judgment-badge" class="badge-HOLD">HOLD</div>
+  <div id="judgment-reason">initializing...</div>
+  <div id="current-date">2000-01</div>
+</div>
+
+<!-- CHART + OVERLAYS -->
+<div id="chart-wrapper">
+  <canvas id="chart"></canvas>
+
+  <!-- tap hint -->
+  <div id="tap-hint">▶ TAP TO PLAY</div>
+
+  <!-- final result overlay -->
+  <div id="result-overlay">
+    <div id="result-title">── FINAL RESULT ──</div>
+    <div class="result-row">
+      <span class="result-label">AI最終資産</span>
+      <span class="result-ai" id="res-ai-final"></span>
+    </div>
+    <div class="result-row">
+      <span class="result-label">INDEX最終資産</span>
+      <span class="result-index" id="res-idx-final"></span>
+    </div>
+    <div class="result-row">
+      <span class="result-label">AI最大下落率</span>
+      <span class="result-ai" id="res-ai-dd"></span>
+    </div>
+    <div class="result-row">
+      <span class="result-label">INDEX最大下落率</span>
+      <span class="result-index" id="res-idx-dd"></span>
+    </div>
+    <div id="winner-tag"></div>
+    <div id="replay-hint">タップでリプレイ</div>
+  </div>
+</div>
+
+<!-- CAPTION (outside chart) -->
+<div id="caption">
+  <div class="caption-inner">
+    <div class="caption-event" id="caption-event"></div>
+    <div class="caption-desc"  id="caption-desc"></div>
+  </div>
+</div>
+
+<!-- PROGRESS BAR -->
+<div id="progress-bar-container">
+  <div id="progress-bar-bg"><div id="progress-bar-fill"></div></div>
+</div>
+
+<!-- TRADE LOG -->
+<div id="trade-log">
+  <div id="trade-log-title">▶ AI 売買ログ（直近3件）</div>
+  <div id="trade-entries"></div>
+</div>
+
+<!-- DISCLAIMER -->
+<div id="disclaimer">
+  ※ 過去データを使った教育・可視化目的のバックテストです。投資助言ではありません。
+</div>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script>
+const ANIM_INTERVAL = 120;
+const MAX_LOG = 3;
+const CAPTION_HOLD_STEPS = 20; // ~2.4s
+
+// Captions keyed by date
+const CAPTIONS = {
+  '2000-01': { event: '▶ シミュレーション開始', desc: '100万円 AI運用 vs インデックス 25年', color: '#00d4ff' },
+  '2000-04': { event: 'ITバブル崩壊', desc: 'AI：移動平均割れ → SELL 開始', color: '#ff4444' },
+  '2001-09': { event: '9.11 同時多発テロ', desc: 'ボラティリティ急騰 → AI CASH 待機', color: '#ff6600' },
+  '2003-05': { event: 'イラク戦争終結・底値圏', desc: 'ゴールデンクロス検知 → BUY 開始', color: '#00ff88' },
+  '2005-09': { event: '小泉相場・急騰', desc: 'SMA 順行確認 → 持株比率を引き上げ', color: '#00ff88' },
+  '2008-09': { event: 'リーマンショック', desc: 'DD 25%超 + 高ボラ → 即 CASH 退避', color: '#ff0000' },
+  '2008-10': { event: '世界同時株安', desc: '日経 -24% / INDEX 資産が半分に', color: '#ff0000' },
+  '2009-03': { event: 'V字回復の起点', desc: 'ゴールデンクロス → BUY 再開', color: '#00ff88' },
+  '2011-03': { event: '東日本大震災', desc: 'ボラ急騰を検知 → SELL で損失抑制', color: '#ff6600' },
+  '2013-01': { event: 'アベノミクス相場', desc: 'SMA 順行継続 → BUY ポジション維持', color: '#00ff88' },
+  '2016-06': { event: 'Brexit 英EU離脱', desc: 'ボラティリティ上昇 → SELL 判断', color: '#ff6600' },
+  '2020-02': { event: 'コロナショック 前兆', desc: '市場が異変を察知 / AI 警戒モードへ', color: '#cc00ff' },
+  '2020-03': { event: 'コロナショック', desc: '日経 -30% → AI 即 CASH で最小化', color: '#cc00ff' },
+  '2020-11': { event: 'ワクチン相場・急反発', desc: 'ゴールデンクロス → 即 BUY 再開', color: '#00ff88' },
+  '2024-02': { event: '日経平均 最高値更新！', desc: '34年ぶり史上最高値 / INDEX 大勝利', color: '#00ff88' },
+  '2024-12': { event: '最終結果', desc: 'AIはインデックスに勝てたか？', color: '#00d4ff' },
+};
+
+let result, animTimer, currentStep, tradeLogMap;
+let playing = false;
+let canvas, ctx, canvasW, canvasH;
+let recentTrades = [];
+let captionTimer = null;
+let captionStepsLeft = 0;
+
+function fmt(n) {
+  if (n >= 1_000_000) return `¥${(n/1_000_000).toFixed(2)}M`;
+  return `¥${Math.round(n).toLocaleString()}`;
+}
+function fmtDiff(ai, idx) {
+  const diff = ai - idx;
+  const sign = diff >= 0 ? '+' : '';
+  return `${sign}¥${Math.abs(Math.round(diff/10000))}万`;
+}
+
+function init() {
+  result = runBacktest();
+  tradeLogMap = {};
+  for (const t of result.tradeLogs) tradeLogMap[t.date] = t;
+
+  canvas = document.getElementById('chart');
+  canvasW = canvas.parentElement.clientWidth;
+  canvasH = 530;
+  canvas.width  = canvasW;
+  canvas.height = canvasH;
+  ctx = canvas.getContext('2d');
+
+  currentStep = 0;
+  recentTrades = [];
+  playing = false;
+
+  document.getElementById('result-overlay').classList.remove('visible');
+  document.getElementById('trade-entries').innerHTML = '';
+  document.getElementById('tap-hint').classList.remove('hidden');
+  hideCaption();
+
+  updateHUD(0);
+  drawChart(0);
+}
+
+/* ── CHART ── */
+function drawChart(step) {
+  const n = step + 1;
+  const aiData  = result.aiAssets.slice(0, n);
+  const idxData = result.indexAssets.slice(0, n);
+
+  ctx.clearRect(0, 0, canvasW, canvasH);
+
+  const pad = { top: 26, right: 14, bottom: 50, left: 62 };
+  const w = canvasW - pad.left - pad.right;
+  const h = canvasH - pad.top - pad.bottom;
+
+  const allVals = [...result.aiAssets, ...result.indexAssets];
+  const minV = Math.min(...allVals) * 0.88;
+  const maxV = Math.max(...allVals) * 1.05;
+
+  const xScale = i => pad.left + (i / (result.dates.length - 1)) * w;
+  const yScale = v => pad.top + h - ((v - minV) / (maxV - minV)) * h;
+  const baseY  = pad.top + h;
+
+  // ── Scanlines (CRT effect) ──
+  for (let sy = 0; sy < canvasH; sy += 3) {
+    ctx.fillStyle = 'rgba(0,0,0,0.10)';
+    ctx.fillRect(0, sy, canvasW, 1);
+  }
+
+  // ── Grid ──
+  for (let tick = 0; tick <= 5; tick++) {
+    const y = pad.top + (tick / 5) * h;
+    ctx.strokeStyle = tick === 5 ? '#1a3040' : '#0a1a2a';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + w, y); ctx.stroke();
+    const val = minV + (maxV - minV) * (1 - tick / 5);
+    ctx.fillStyle = '#3a5060'; ctx.font = 'bold 9px Courier New'; ctx.textAlign = 'right';
+    ctx.fillText(fmt(val), pad.left - 5, y + 3);
+  }
+
+  // ── Crisis event verticals ──
+  for (const ev of result.crisisEvents) {
+    const di = result.dates.indexOf(ev.date);
+    if (di < 0 || di > step) continue;
+    const x = xScale(di);
+    // glow line
+    ctx.shadowColor = ev.color; ctx.shadowBlur = 6;
+    ctx.strokeStyle = ev.color + '66'; ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x, pad.top); ctx.lineTo(x, baseY); ctx.stroke();
+    ctx.setLineDash([]); ctx.shadowBlur = 0;
+    // label pill at top
+    const label = ev.label.slice(0, 5);
+    const lw = label.length * 6 + 8;
+    ctx.fillStyle = ev.color + '22';
+    ctx.fillRect(x - lw/2, pad.top, lw, 13);
+    ctx.fillStyle = ev.color; ctx.font = 'bold 8px Courier New'; ctx.textAlign = 'center';
+    ctx.fillText(label, x, pad.top + 10);
+  }
+
+  // ── Diff area fill (AI vs INDEX) ──
+  for (let i = 1; i < n; i++) {
+    const x0 = xScale(i-1), x1 = xScale(i);
+    const aiY0 = yScale(aiData[i-1]),  aiY1 = yScale(aiData[i]);
+    const idY0 = yScale(idxData[i-1]), idY1 = yScale(idxData[i]);
+    ctx.beginPath();
+    ctx.moveTo(x0, aiY0); ctx.lineTo(x1, aiY1);
+    ctx.lineTo(x1, idY1); ctx.lineTo(x0, idY0);
+    ctx.closePath();
+    ctx.fillStyle = aiData[i] >= idxData[i]
+      ? 'rgba(0,255,136,0.06)' : 'rgba(255,68,68,0.07)';
+    ctx.fill();
+  }
+
+  // ── AI area fill (gradient under line) ──
+  if (n > 1) {
+    const grad = ctx.createLinearGradient(0, pad.top, 0, baseY);
+    grad.addColorStop(0,   'rgba(0,212,255,0.18)');
+    grad.addColorStop(0.6, 'rgba(0,212,255,0.04)');
+    grad.addColorStop(1,   'rgba(0,212,255,0)');
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = xScale(i), y = yScale(aiData[i]);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.lineTo(xScale(n-1), baseY);
+    ctx.lineTo(xScale(0),   baseY);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  // ── INDEX line ──
+  ctx.strokeStyle = '#ff8800'; ctx.lineWidth = 1.5; ctx.shadowBlur = 0;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = xScale(i), y = yScale(idxData[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // ── AI line ──
+  ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 2.5;
+  ctx.shadowColor = '#00d4ff'; ctx.shadowBlur = 10;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = xScale(i), y = yScale(aiData[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // ── Trade markers (triangles) ──
+  for (let i = 0; i < n; i++) {
+    const j = result.aiJudgments[i];
+    if (j.action !== 'BUY' && j.action !== 'SELL' && j.action !== 'CASH') continue;
+    const x = xScale(i), y = yScale(aiData[i]);
+    const color = j.action === 'BUY' ? '#00ff88' : j.action === 'SELL' ? '#ff4444' : '#ff00ff';
+    ctx.shadowColor = color; ctx.shadowBlur = 10;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (j.action === 'BUY') {
+      // upward triangle below line
+      ctx.moveTo(x,   y + 10);
+      ctx.lineTo(x-5, y + 18);
+      ctx.lineTo(x+5, y + 18);
+    } else if (j.action === 'SELL') {
+      // downward triangle above line
+      ctx.moveTo(x,   y - 10);
+      ctx.lineTo(x-5, y - 18);
+      ctx.lineTo(x+5, y - 18);
+    } else {
+      // diamond for CASH
+      ctx.moveTo(x,   y - 8);
+      ctx.lineTo(x+5, y);
+      ctx.lineTo(x,   y + 8);
+      ctx.lineTo(x-5, y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // ── Current position dot (pulsing) ──
+  if (n > 0) {
+    const cx = xScale(n-1), cy = yScale(aiData[n-1]);
+    const pulse = Math.sin(Date.now() / 250) * 0.5 + 0.5;
+    // outer ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8 + pulse * 5, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(0,212,255,${0.15 + pulse * 0.2})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // inner dot
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#00d4ff';
+    ctx.shadowColor = '#00d4ff'; ctx.shadowBlur = 12 + pulse * 8;
+    ctx.fill(); ctx.shadowBlur = 0;
+  }
+
+  // ── Year labels ──
+  ctx.textAlign = 'center'; ctx.font = 'bold 11px Courier New';
+  for (const yr of [2000, 2004, 2008, 2012, 2016, 2020, 2024]) {
+    const di = result.dates.findIndex(d => d.startsWith(`${yr}-`));
+    if (di < 0 || di > step) continue;
+    const x = xScale(di);
+    // pill background
+    ctx.fillStyle = '#0a1a2a';
+    ctx.fillRect(x - 18, baseY + 8, 36, 16);
+    ctx.fillStyle = '#6699aa';
+    ctx.fillText(String(yr), x, baseY + 21);
+  }
+
+  // ── Legend ──
+  ctx.textAlign = 'left'; ctx.font = 'bold 10px Courier New';
+  ctx.fillStyle = '#00d4ff';
+  ctx.shadowColor = '#00d4ff'; ctx.shadowBlur = 4;
+  ctx.fillText('● AI', pad.left + 4, pad.top + 18);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#ff8800';
+  ctx.fillText('● INDEX', pad.left + 48, pad.top + 18);
+}
+
+/* ── HUD ── */
+function updateHUD(step) {
+  const ai  = result.aiAssets[step];
+  const idx = result.indexAssets[step];
+  const j   = result.aiJudgments[step];
+
+  document.getElementById('hud-ai').textContent    = fmt(ai);
+  document.getElementById('hud-index').textContent = fmt(idx);
+  document.getElementById('hud-cash').textContent  = `${(j.cashRatio * 100).toFixed(0)}%`;
+
+  const diffEl = document.getElementById('hud-diff');
+  diffEl.textContent = fmtDiff(ai, idx);
+  diffEl.style.color = (ai - idx) >= 0 ? '#00ff88' : '#ff4444';
+
+  const badge = document.getElementById('judgment-badge');
+  badge.textContent = j.action;
+  badge.className   = `badge-${j.action}`;
+  document.getElementById('judgment-reason').textContent = j.reason;
+  document.getElementById('current-date').textContent    = result.dates[step];
+
+  document.getElementById('progress-bar-fill').style.width =
+    `${(step / (result.dates.length - 1)) * 100}%`;
+}
+
+/* ── CAPTION ── */
+function showCaption(date) {
+  const c = CAPTIONS[date];
+  if (!c) return;
+  const el     = document.getElementById('caption');
+  const evEl   = document.getElementById('caption-event');
+  const descEl = document.getElementById('caption-desc');
+  evEl.textContent  = c.event;
+  descEl.textContent = c.desc;
+  evEl.style.color  = c.color;
+  el.querySelector('.caption-inner').style.borderLeftColor = c.color;
+  el.classList.add('show');
+  captionStepsLeft = CAPTION_HOLD_STEPS;
+}
+
+function hideCaption() {
+  document.getElementById('caption').classList.remove('show');
+  captionStepsLeft = 0;
+}
+
+function tickCaption() {
+  if (captionStepsLeft > 0) {
+    captionStepsLeft--;
+    if (captionStepsLeft === 0) hideCaption();
+  }
+}
+
+/* ── TRADE LOG ── */
+function addTradeLog(step) {
+  const t = tradeLogMap[result.dates[step]];
+  if (!t) return;
+  recentTrades.unshift(t);
+  if (recentTrades.length > MAX_LOG) recentTrades.pop();
+  const container = document.getElementById('trade-entries');
+  container.innerHTML = '';
+  for (const tr of recentTrades) {
+    const el = document.createElement('div');
+    el.className = 'trade-entry';
+    el.innerHTML = `<span class="trade-date">${tr.date}</span><span class="trade-badge ${tr.action}">${tr.action}</span><span class="trade-reason">${tr.reason}</span>`;
+    container.appendChild(el);
+    setTimeout(() => el.classList.add('visible'), 10);
+  }
+}
+
+/* ── FLASH ── */
+function triggerFlash(color) {
+  const el = document.getElementById('flash');
+  el.style.background = color;
+  el.style.opacity = '0.3';
+  setTimeout(() => { el.style.opacity = '0'; }, 300);
+}
+
+function checkEvents(step) {
+  const date = result.dates[step];
+  const ev = result.crisisEvents.find(e => e.date === date);
+  if (ev) triggerFlash(ev.color);
+  if (step > 0) {
+    const drop = (result.aiAssets[step-1] - result.aiAssets[step]) / result.aiAssets[step-1];
+    if (drop > 0.04) triggerFlash('#ff0000');
+  }
+  showCaption(date);
+}
+
+/* ── FINAL RESULT ── */
+function showFinalResult() {
+  const s = result.summary;
+  document.getElementById('res-ai-final').textContent  = fmt(s.aiFinal);
+  document.getElementById('res-idx-final').textContent = fmt(s.indexFinal);
+  document.getElementById('res-ai-dd').textContent     = `${(s.aiMaxDD  * 100).toFixed(1)}%`;
+  document.getElementById('res-idx-dd').textContent    = `${(s.indexMaxDD * 100).toFixed(1)}%`;
+
+  const winEl = document.getElementById('winner-tag');
+  if (s.aiWins) {
+    winEl.textContent = 'AI WINS!';
+    winEl.style.cssText = 'background:#003300;color:#00ff88;border:2px solid #00ff88;filter:drop-shadow(0 0 12px #00ff88);';
+  } else {
+    winEl.textContent = 'INDEX WINS';
+    winEl.style.cssText = 'background:#1a0d00;color:#ff8800;border:2px solid #ff8800;filter:drop-shadow(0 0 12px #ff8800);';
+  }
+  hideCaption();
+  document.getElementById('result-overlay').classList.add('visible');
+}
+
+/* ── ANIMATION TICK ── */
+function tick() {
+  updateHUD(currentStep);
+  drawChart(currentStep);
+  addTradeLog(currentStep);
+  checkEvents(currentStep);
+  tickCaption();
+
+  if (currentStep >= result.dates.length - 1) {
+    clearInterval(animTimer);
+    playing = false;
+    showFinalResult();
+    return;
+  }
+  currentStep++;
+}
+
+/* ── TAP to play/pause/replay ── */
+document.getElementById('chart-wrapper').addEventListener('click', () => {
+  // If result overlay visible → replay
+  if (document.getElementById('result-overlay').classList.contains('visible')) {
+    document.getElementById('result-overlay').classList.remove('visible');
+    currentStep = 0;
+    recentTrades = [];
+    document.getElementById('trade-entries').innerHTML = '';
+    hideCaption();
+    updateHUD(0);
+    drawChart(0);
+    document.getElementById('progress-bar-fill').style.width = '0%';
+    playing = true;
+    animTimer = setInterval(tick, ANIM_INTERVAL);
+    return;
+  }
+
+  if (playing) {
+    clearInterval(animTimer);
+    playing = false;
+    document.getElementById('tap-hint').textContent = '▶ TAP TO RESUME';
+    document.getElementById('tap-hint').classList.remove('hidden');
+  } else {
+    document.getElementById('tap-hint').classList.add('hidden');
+    playing = true;
+    animTimer = setInterval(tick, ANIM_INTERVAL);
+  }
+});
+
+// Idle RAF loop so pulsing dot animates even when paused
+function idleLoop() {
+  if (!playing && currentStep > 0) drawChart(currentStep);
+  requestAnimationFrame(idleLoop);
+}
+
+window.addEventListener('load', () => { init(); requestAnimationFrame(idleLoop); });
+</script>
+</body>
+</html>

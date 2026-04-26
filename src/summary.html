@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Investment Backtest - Summary</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+@keyframes gradientMove {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { filter: drop-shadow(0 0 8px #00d4ff); }
+  50% { filter: drop-shadow(0 0 20px #00d4ff) drop-shadow(0 0 40px #00d4ff88); }
+}
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes typing {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+@keyframes blink {
+  0%, 100% { border-color: #00d4ff; }
+  50% { border-color: transparent; }
+}
+
+@keyframes float-coin {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-18px) rotate(10deg); }
+}
+
+@keyframes chart-grow {
+  from { stroke-dashoffset: 300; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes pulse-ring {
+  0% { r: 6; opacity: 1; }
+  100% { r: 22; opacity: 0; }
+}
+
+body {
+  background: linear-gradient(-45deg, #000810, #001a2e, #000d20, #001428);
+  background-size: 400% 400%;
+  animation: gradientMove 8s ease infinite;
+  color: #fff;
+  font-family: 'Courier New', monospace;
+  width: 390px;
+  height: 844px;
+  margin: 0 auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  gap: 18px;
+  position: relative;
+}
+
+/* Particle dots */
+.particle {
+  position: absolute;
+  border-radius: 50%;
+  background: #00d4ff;
+  opacity: 0.15;
+  animation: float-coin linear infinite;
+}
+
+/* TITLE */
+#title-block {
+  text-align: center;
+  opacity: 1;
+}
+
+#subtitle {
+  font-size: 11px;
+  color: #ff6600;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+#main-title {
+  font-size: 28px;
+  font-weight: 900;
+  color: #00d4ff;
+  line-height: 1.15;
+  animation: glow-pulse 2s ease-in-out infinite;
+  letter-spacing: -0.5px;
+}
+
+#main-title span {
+  color: #ff00ff;
+  filter: drop-shadow(0 0 8px #ff00ff);
+}
+
+/* DIAGRAM */
+#diagram {
+  opacity: 0;
+  animation: fadeSlideUp 0.6s ease 1.0s forwards;
+}
+
+svg#chart-svg {
+  width: 280px;
+  height: 100px;
+}
+
+/* DESC */
+#desc {
+  font-size: 14px;
+  color: #aabbcc;
+  text-align: center;
+  line-height: 1.5;
+  opacity: 0;
+  animation: fadeSlideUp 0.6s ease 1.0s forwards;
+}
+
+/* PROMPT BOX */
+#prompt-box {
+  width: 100%;
+  background: #00060f;
+  border: 1px solid #00d4ff44;
+  border-radius: 8px;
+  padding: 14px 16px;
+  opacity: 0;
+  animation: fadeSlideUp 0.5s ease 2.0s forwards;
+}
+
+#prompt-label {
+  font-size: 10px;
+  color: #00d4ff88;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.prompt-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+.prompt-num {
+  color: #00d4ff;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 18px;
+  margin-top: 1px;
+}
+
+.prompt-text {
+  font-size: 13px;
+  color: #ccdde0;
+  line-height: 1.4;
+  overflow: hidden;
+  white-space: nowrap;
+  width: 0;
+  border-right: 2px solid #00d4ff;
+  animation: blink 0.8s step-end infinite;
+}
+
+.prompt-line:nth-child(2) .prompt-text {
+  animation: typing 0.9s steps(28, end) 3.0s forwards, blink 0.8s step-end 3.0s infinite;
+}
+.prompt-line:nth-child(3) .prompt-text {
+  animation: typing 0.9s steps(28, end) 4.0s forwards, blink 0.8s step-end 4.0s infinite;
+}
+.prompt-line:nth-child(4) .prompt-text {
+  animation: typing 0.9s steps(28, end) 5.0s forwards, blink 0.8s step-end 5.0s infinite;
+}
+
+/* DATA SOURCE */
+#data-source {
+  font-size: 10px;
+  color: #334455;
+  text-align: center;
+  opacity: 0;
+  animation: fadeSlideUp 0.5s ease 5.0s forwards;
+}
+</style>
+</head>
+<body>
+
+<!-- Particles -->
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    for (let i = 0; i < 12; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const size = 2 + Math.random() * 4;
+      p.style.cssText = `
+        width:${size}px;height:${size}px;
+        left:${Math.random()*380}px;
+        top:${Math.random()*840}px;
+        animation-duration:${4+Math.random()*6}s;
+        animation-delay:${Math.random()*4}s;
+        opacity:${0.05+Math.random()*0.15};
+      `;
+      document.body.appendChild(p);
+    }
+  });
+</script>
+
+<!-- TITLE -->
+<div id="title-block">
+  <div id="subtitle">AI Backtest Simulation</div>
+  <div id="main-title">100万円を<span>25年</span><br>AIに運用させたら？</div>
+</div>
+
+<!-- DIAGRAM: animated chart lines -->
+<div id="diagram">
+  <svg id="chart-svg" viewBox="0 0 280 100" xmlns="http://www.w3.org/2000/svg">
+    <!-- Grid -->
+    <line x1="30" y1="10" x2="30" y2="85" stroke="#0a2030" stroke-width="1"/>
+    <line x1="30" y1="85" x2="270" y2="85" stroke="#0a2030" stroke-width="1"/>
+
+    <!-- INDEX line (orange) -->
+    <polyline
+      points="30,75 70,78 90,65 110,55 130,60 150,52 170,48 190,45 210,38 240,32 270,36"
+      fill="none" stroke="#ff8800" stroke-width="2" opacity="0.8"
+      stroke-dasharray="300" stroke-dashoffset="300">
+      <animate attributeName="stroke-dashoffset" from="300" to="0" dur="1.5s" begin="1.2s" fill="freeze"/>
+    </polyline>
+
+    <!-- AI line (cyan) -->
+    <polyline
+      points="30,75 70,72 90,55 110,42 130,50 150,36 170,28 190,22 210,18 240,12 270,8"
+      fill="none" stroke="#00d4ff" stroke-width="2.5"
+      filter="url(#glow)"
+      stroke-dasharray="320" stroke-dashoffset="320">
+      <animate attributeName="stroke-dashoffset" from="320" to="0" dur="1.5s" begin="1.4s" fill="freeze"/>
+    </polyline>
+
+    <!-- Pulse dot at AI end -->
+    <circle cx="270" cy="8" r="4" fill="#00d4ff" filter="url(#glow)">
+      <animate attributeName="opacity" values="1;0.3;1" dur="1s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="270" cy="8" r="6" fill="none" stroke="#00d4ff" stroke-width="1" opacity="0">
+      <animate attributeName="r" values="4;18" dur="1.2s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.8;0" dur="1.2s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Labels -->
+    <text x="272" y="12" fill="#00d4ff" font-size="9" font-family="Courier New">AI</text>
+    <text x="272" y="40" fill="#ff8800" font-size="9" font-family="Courier New">IDX</text>
+
+    <!-- Lehman marker -->
+    <line x1="130" y1="10" x2="130" y2="85" stroke="#ff000066" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="131" y="22" fill="#ff4444" font-size="8" font-family="Courier New">リーマン</text>
+
+    <!-- COVID marker -->
+    <line x1="210" y1="10" x2="210" y2="85" stroke="#cc00ff66" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="212" y="22" fill="#cc00ff" font-size="8" font-family="Courier New">コロナ</text>
+
+    <defs>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="2" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+  </svg>
+</div>
+
+<!-- DESC -->
+<div id="desc">
+  日経平均データのみを使った<br>ルールベースAI vs インデックス投資
+</div>
+
+<!-- PROMPT BOX -->
+<div id="prompt-box">
+  <div id="prompt-label">▶ PROMPT SUMMARY</div>
+
+  <div class="prompt-line">
+    <span class="prompt-num">①</span>
+    <span class="prompt-text">100万円を25年AIに運用させる</span>
+  </div>
+  <div class="prompt-line">
+    <span class="prompt-num">②</span>
+    <span class="prompt-text">株価データのみでBUY/SELL判断</span>
+  </div>
+  <div class="prompt-line">
+    <span class="prompt-num">③</span>
+    <span class="prompt-text">リーマン・コロナでAIはどう動く？</span>
+  </div>
+</div>
+
+<!-- DATA SOURCE -->
+<div id="data-source">
+  データ: 日経平均月次終値（2000年〜2024年）| 教育・可視化目的のバックテストです
+</div>
+
+</body>
+</html>
